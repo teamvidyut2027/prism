@@ -9,6 +9,6 @@ if [ "$1" = "serve" ]; then
   fi
   # committed benchmark runs (Opus 5.5, Haiku 5.5, pixel oracle, blind baselines); existing runs are kept
   python -m prism runs import data/seed/runs.json.gz
-  exec python -m prism serve --host "${PRISM_HOST:-0.0.0.0}" --port "${PRISM_PORT:-8000}"
+  exec python -m prism serve --host "${PRISM_HOST:-0.0.0.0}" --port "${PORT:-${PRISM_PORT:-8000}}"
 fi
 exec "$@"

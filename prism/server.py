@@ -36,7 +36,8 @@ app = FastAPI(title="Prism: Visual Task Factory", version="1.0.0")
 # PRISM_PUBLIC=1 is for an internet-facing demo: committed runs cannot be deleted, the shipped datasets
 # cannot be overwritten, builds are kept small, and calls to paid models have an hourly budget so a
 # visitor can try a live question without running up the owner's bill.
-PUBLIC = os.environ.get("PRISM_PUBLIC", "1" if os.environ.get("SPACE_ID") else "0") == "1"   # on by default on HF Spaces
+_HOSTED = any(os.environ.get(k) for k in ("SPACE_ID", "RENDER", "KOYEB_APP_NAME"))   # HF Spaces, Render, Koyeb
+PUBLIC = os.environ.get("PRISM_PUBLIC", "1" if _HOSTED else "0") == "1"
 PROTECTED_DATASETS = {"prism-core", "prism-sample"}
 LIMITS = {
     "build_per_cell": int(os.environ.get("PRISM_PUBLIC_MAX_PER_CELL", "4")),
@@ -176,6 +177,8 @@ def create_dataset(req: BuildRequest):
         if len(existing - PROTECTED_DATASETS) >= LIMITS["user_datasets"] or _running("build"):
             raise HTTPException(429, "The public demo is busy or full; try again shortly.")
     cfg = BuildConfig(**{**req.model_dump(), "families": req.families or list(REGISTRY)})
+    if PUBLIC:
+        cfg.workers = 1   # small hosted instances: one process keeps memory low
     return start_job("build", build_dataset, cfg)
 
 

@@ -10,6 +10,8 @@ Prism generates synthetic images and visual questions whose gold answers are ver
 
 > **Judges, one command (Docker):** `docker build -t prism . && docker run --rm prism python -m prism reproduce` rebuilds the benchmark from its seed, re-runs every validation layer and checks the result byte-for-byte against the committed fingerprint (PASS/FAIL per check).
 >
+> **Deploy your own (free):** [Render one-click](https://render.com/deploy?repo=https://github.com/teamvidyut2027/prism) uses `render.yaml`; the image ships the benchmark and all runs.
+>
 > **Dashboard:** `docker run --rm -p 8000:8000 prism`, or without Docker `pip install -r requirements.txt && python -m prism build && python -m prism serve`, then open http://127.0.0.1:8000.
 >
 > **Guided demo for judges:** click **Guided demo** in the sidebar, or open http://127.0.0.1:8000/#/overview?tour=0. In 12 steps it drives the dashboard through generate → validate → ask Opus 5.5 live → variants → dataset → verifier audit → diagnosis → comparison, spotlighting the evidence and narrating each claim. Use ← → to move and Esc to exit; `?tour=N` deep-links to step N (counting from 0).

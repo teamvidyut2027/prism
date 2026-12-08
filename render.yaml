@@ -1,0 +1,15 @@
+# One-click deploy on Render (free plan): https://render.com/deploy?repo=https://github.com/teamvidyut2027/prism
+# The Docker image bakes in the prism-core benchmark and the committed runs; public mode turns on automatically.
+services:
+  - type: web
+    name: prism
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PRISM_PUBLIC
+        value: "1"
+      - key: ANTHROPIC_API_KEY   # optional: enables the live model questions in the guided demo
+        sync: false
