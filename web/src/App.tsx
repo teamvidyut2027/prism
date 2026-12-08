@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { health } from "./api";
+import { useAsync } from "./components/ui";
 import { Icon } from "./components/icons";
 import { TourPanel, TourProvider, useTour } from "./components/Tour";
 import Compare from "./pages/Compare";
@@ -78,6 +80,18 @@ export function Logo({ size = 22 }: { size?: number }) {
   );
 }
 
+function PublicBanner() {
+  const h = useAsync(health, []);
+  if (!h.data?.public) return null;
+  return (
+    <div className="public-banner">
+      <strong>Live demo.</strong> The full benchmark runs (Opus 5.5, Haiku 5.5, pixel oracle, blind baselines) are preloaded
+      under Runs. You can build small datasets and ask live questions; paid-model calls are capped at{" "}
+      {h.data.limits?.paid_items_per_hour} per hour. For full-size builds, run <span className="mono">python -m prism reproduce</span> from the repo.
+    </div>
+  );
+}
+
 function DemoButton({ compact }: { compact?: boolean }) {
   const tour = useTour();
   return (
@@ -141,7 +155,7 @@ function Shell() {
           <DemoButton compact />
           <button className="btn sm ghost" onClick={theme.toggle} aria-label="Toggle theme">{theme.dark ? <Icon.sun /> : <Icon.moon />}</button>
         </nav>
-        <main className="main">{body}</main>
+        <main className="main"><PublicBanner />{body}</main>
       </div>
       <TourPanel />
     </div>

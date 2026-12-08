@@ -135,6 +135,8 @@ p { margin: 0; }
 .sidebar-foot { margin-top: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
 .main { min-width: 0; padding: 28px 36px 64px; max-width: 1480px; width: 100%; }
 .topbar { display: none; }
+.public-banner { margin: 0 0 18px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); font-size: 13px; line-height: 1.5; color: var(--muted); }
+.public-banner strong { color: inherit; background: var(--prism); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
 .page-head .eyebrow { font-size: 12px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; background: var(--prism); -webkit-background-clip: text; background-clip: text; color: transparent; }

@@ -214,6 +214,16 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return r.json() as Promise<T>;
 }
 
+export interface Health {
+  ok: boolean;
+  public: boolean;
+  limits: { build_per_cell: number; user_datasets: number; paid_items_per_hour: number; paid_base_per_family: number } | null;
+}
+
+let healthP: Promise<Health> | null = null;
+/** Server mode, fetched once: the hosted demo runs with public-mode limits. */
+export const health = () => (healthP ??= req<Health>("/api/health").catch(() => ({ ok: false, public: false, limits: null })));
+
 export const api = {
   families: () => req<Family[]>("/api/families"),
   preview: (family: string, difficulty: number, seed: number, index: number) =>

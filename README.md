@@ -139,8 +139,9 @@ The full run cost $7.28 (1.40M input and 84k output tokens, p50 latency 1.5 s, 0
 ```bash
 docker build -t prism .
 docker run --rm prism python -m prism reproduce            # rebuild + validate + fingerprint check (~5 min)
-docker run --rm prism python -m pytest -q                  # 67 tests, offline
-docker run --rm -p 8000:8000 prism                         # dashboard at http://127.0.0.1:8000 (builds prism-core on first start)
+docker run --rm prism python -m pytest -q                  # 72 tests, offline
+docker run --rm -p 8000:8000 prism                         # dashboard at http://127.0.0.1:8000 (prism-core + benchmark runs preloaded)
+docker run --rm -p 8000:8000 -e PRISM_PUBLIC=1 prism       # same, with the hosted demo's public-mode limits
 docker run --rm -e ANTHROPIC_API_KEY=sk-ant-... prism \
   python -m prism eval --model anthropic:opus-5-5 --base-per-family 5    # optional: live Opus 5.5 run
 ```
@@ -157,7 +158,7 @@ python -m prism verify --n 40                           # verifier audit -> docs
 python -m prism eval --dataset prism-core --model oracle:pixels
 python -m prism eval --dataset prism-core --model baseline:prior
 python -m prism serve                                   # http://127.0.0.1:8000
-python -m pytest -q                                     # 67 tests, offline
+python -m pytest -q                                     # 72 tests, offline
 ```
 
 Evaluate Opus 5.5 (put `ANTHROPIC_API_KEY` in `.env`, see `.env.example`):
@@ -173,6 +174,10 @@ set PRISM_OPENAI_BASE_URL=http://localhost:11434/v1
 set PRISM_OPENAI_MODEL=qwen2.5vl:7b
 python -m prism eval --dataset prism-core --model openai-compat:qwen2.5vl:7b
 ```
+
+Move finished runs between machines with `python -m prism runs export|import [file]`; this is how the hosted demo ships the benchmark runs (`data/seed/runs.json.gz`).
+
+**Public mode** (`PRISM_PUBLIC=1`, on by default on Hugging Face Spaces) is for an internet-facing deployment. Committed runs cannot be deleted, the shipped datasets cannot be overwritten, builds are capped at 4 scenes per cell, and calls to paid models have an hourly budget (`PRISM_PUBLIC_PAID_PER_HOUR`, default 150) so visitors can try live questions safely.
 
 The dashboard is prebuilt into `prism/static`. To work on the front-end: `cd web && npm install && npm run dev` (proxies `/api` to port 8000), then `npm run build`.
 
@@ -199,12 +204,13 @@ prism/
   grading/     format-tolerant, meaning-strict answer parsing
   models/      Opus 5.5 (vision, structured output), OpenAI-compatible VLMs, blind baselines, pixel oracle
   server.py    FastAPI API + SPA hosting
-  __main__.py  CLI: build | verify | eval | report | serve
+  __main__.py  CLI: build | verify | eval | report | export | runs | reproduce | serve
 web/           React + TypeScript dashboard (Vite), built into prism/static
-tests/         67 tests: verifier recovery, determinism, corruption detection, grading, end-to-end API
+tests/         72 tests: verifier recovery, determinism, corruption detection, grading, end-to-end API
 docs/          evidence (audit, logs, failures, fixes, fingerprint), samples, screenshots, technical write-up
 scripts/       failure_report.py (FAILURES.md), dataset_digest.py (cross-platform diff)
-Dockerfile     runtime image; docker-entrypoint.sh builds prism-core on first start
+data/seed/     the benchmark runs as a gzipped bundle (python -m prism runs import), preloaded by the image
+Dockerfile     runtime image with prism-core baked in (same fingerprint as docs/evidence)
 ```
 
 ## Dataset format

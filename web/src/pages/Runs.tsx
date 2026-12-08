@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { go } from "../App";
-import { api, pct } from "../api";
+import { api, health, pct } from "../api";
 import { Icon } from "../components/icons";
 import { AccBar, Badge, Card, Empty, ErrorBox, JobBar, useAsync, useJob } from "../components/ui";
 
 export default function Runs() {
   const runs = useAsync(api.runs, []);
+  const hp = useAsync(health, []);
   const ds = useAsync(api.datasets, []);
   const models = useAsync(api.models, []);
   const [dataset, setDataset] = useState("");
@@ -18,6 +19,8 @@ export default function Runs() {
   useEffect(() => { if (!dataset && ds.data?.length) setDataset(ds.data.find((d) => d.name === "prism-core")?.name ?? ds.data[0].name); }, [ds.data, dataset]);
   useEffect(() => { if (!model && models.data?.length) setModel((models.data.find((m) => m.available && m.kind === "vlm") ?? models.data.find((m) => m.available))!.id); }, [models.data, model]);
   const sel = models.data?.find((m) => m.id === model);
+  const cap = hp.data?.public && sel?.kind === "vlm" ? hp.data.limits?.paid_base_per_family : undefined;
+  useEffect(() => { if (cap && (basePer === "" || basePer > cap)) setBasePer(cap); }, [cap, basePer]);
 
   const start = async () => {
     setErr(null);
@@ -78,7 +81,7 @@ export default function Runs() {
                     <td>{r.status === "done" ? <Badge tone="good">done</Badge> : r.status === "failed" ? <Badge tone="bad" title={r.error ?? ""}>failed</Badge> : <Badge tone="warn">running</Badge>}</td>
                     <td className="small muted">{r.created.replace("T", " ")}</td>
                     <td onClick={(e) => e.stopPropagation()}>
-                      <button className="btn sm ghost danger" title="Delete run" onClick={async () => { if (confirm(`Delete run ${r.id}?`)) { await api.deleteRun(r.id); runs.reload(); } }}><Icon.trash /></button>
+                      {!hp.data?.public && <button className="btn sm ghost danger" title="Delete run" onClick={async () => { if (confirm(`Delete run ${r.id}?`)) { await api.deleteRun(r.id); runs.reload(); } }}><Icon.trash /></button>}
                     </td>
                   </tr>
                 ))}

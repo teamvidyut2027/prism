@@ -6,10 +6,9 @@ if [ "$1" = "serve" ]; then
   if [ ! -f data/datasets/prism-core/dataset.json ]; then
     echo "[prism] first start: building prism-core (about 1 minute)..."
     python -m prism build --name prism-core --per-cell 8
-    python -m prism eval --dataset prism-core --model oracle:pixels >/dev/null
-    python -m prism eval --dataset prism-core --model baseline:prior >/dev/null
-    python -m prism eval --dataset prism-core --model baseline:random >/dev/null
   fi
+  # committed benchmark runs (Opus 5.5, Haiku 5.5, pixel oracle, blind baselines); existing runs are kept
+  python -m prism runs import data/seed/runs.json.gz
   exec python -m prism serve --host "${PRISM_HOST:-0.0.0.0}" --port "${PRISM_PORT:-8000}"
 fi
 exec "$@"

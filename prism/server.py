@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import os
 import threading
 import time
 import traceback
@@ -30,6 +31,44 @@ from .__main__ import load_dotenv  # noqa: E402
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 app = FastAPI(title="Prism: Visual Task Factory", version="1.0.0")
+
+# ---------------------------------------------------------------------------- public (hosted) mode
+# PRISM_PUBLIC=1 is for an internet-facing demo: committed runs cannot be deleted, the shipped datasets
+# cannot be overwritten, builds are kept small, and calls to paid models have an hourly budget so a
+# visitor can try a live question without running up the owner's bill.
+PUBLIC = os.environ.get("PRISM_PUBLIC", "1" if os.environ.get("SPACE_ID") else "0") == "1"   # on by default on HF Spaces
+PROTECTED_DATASETS = {"prism-core", "prism-sample"}
+LIMITS = {
+    "build_per_cell": int(os.environ.get("PRISM_PUBLIC_MAX_PER_CELL", "4")),
+    "user_datasets": int(os.environ.get("PRISM_PUBLIC_MAX_DATASETS", "20")),
+    "paid_items_per_hour": int(os.environ.get("PRISM_PUBLIC_PAID_PER_HOUR", "150")),
+    "paid_base_per_family": int(os.environ.get("PRISM_PUBLIC_PAID_BASE", "2")),
+}
+_paid_log: list[tuple[float, int]] = []   # (time, items) for paid-model calls in the last hour
+_paid_lock = threading.Lock()
+
+
+def _paid_budget_take(n: int) -> None:
+    """Reserve n paid-model calls from the hourly budget, or refuse with 429."""
+    with _paid_lock:
+        now = time.time()
+        _paid_log[:] = [(t, k) for t, k in _paid_log if now - t < 3600]
+        used = sum(k for _, k in _paid_log)
+        if used + n > LIMITS["paid_items_per_hour"]:
+            wait = int(3600 - (now - _paid_log[0][0])) // 60 + 1 if _paid_log else 60
+            raise HTTPException(429, f"Live demo budget for paid models is used up ({used}/"
+                                     f"{LIMITS['paid_items_per_hour']} calls this hour). Try again in ~{wait} min, "
+                                     "or browse the committed benchmark runs.")
+        _paid_log.append((now, n))
+
+
+def _is_paid(adapter) -> bool:
+    return adapter.kind not in ("baseline", "oracle")
+
+
+def _running(kind: str) -> int:
+    return sum(1 for j in JOBS.values() if j["kind"] == kind and j["status"] == "running")
+
 
 # ---------------------------------------------------------------------------- jobs
 JOBS: dict[str, dict] = {}
@@ -68,7 +107,8 @@ def get_job(jid: str):
 # ---------------------------------------------------------------------------- catalogue
 @app.get("/api/health")
 def health():
-    return {"ok": True, "families": list(REGISTRY), "datasets": len(list_datasets())}
+    return {"ok": True, "families": list(REGISTRY), "datasets": len(list_datasets()), "public": PUBLIC,
+            "limits": LIMITS if PUBLIC else None}
 
 
 @app.get("/api/families")
@@ -126,6 +166,15 @@ def datasets():
 
 @app.post("/api/datasets")
 def create_dataset(req: BuildRequest):
+    if PUBLIC:
+        existing = {d["name"] for d in list_datasets()}
+        if req.name in PROTECTED_DATASETS or req.name in existing:
+            raise HTTPException(403, f"'{req.name}' already exists on this public demo; pick a new name.")
+        if req.per_cell > LIMITS["build_per_cell"]:
+            raise HTTPException(403, f"The public demo builds at most {LIMITS['build_per_cell']} scenes per cell "
+                                     "(run Prism locally or in Docker for full-size builds).")
+        if len(existing - PROTECTED_DATASETS) >= LIMITS["user_datasets"] or _running("build"):
+            raise HTTPException(429, "The public demo is busy or full; try again shortly.")
     cfg = BuildConfig(**{**req.model_dump(), "families": req.families or list(REGISTRY)})
     return start_job("build", build_dataset, cfg)
 
@@ -184,6 +233,18 @@ def create_run(req: RunRequest):
     ok, why = a.available()
     if not ok:
         raise HTTPException(400, why)
+    if PUBLIC and _is_paid(a):
+        if not req.base_per_family or req.base_per_family > LIMITS["paid_base_per_family"]:
+            raise HTTPException(403, f"On the public demo, paid models run on at most "
+                                     f"{LIMITS['paid_base_per_family']} base scenes per family. The full "
+                                     "benchmark runs are already loaded under Runs.")
+        if _running("eval"):
+            raise HTTPException(429, "Another evaluation is running on the public demo; try again shortly.")
+        try:
+            n = len(select_items(req.dataset, req.base_per_family, req.families)[1])
+        except FileNotFoundError:
+            raise HTTPException(404, "no such dataset")
+        _paid_budget_take(n)
     return start_job("eval", _run_job, req)
 
 
@@ -202,6 +263,8 @@ def run(run_id: str):
 
 @app.delete("/api/runs/{run_id}")
 def delete_run(run_id: str):
+    if PUBLIC:
+        raise HTTPException(403, "Runs cannot be deleted on the public demo.")
     store.delete_run(run_id)
     return {"deleted": run_id}
 
@@ -249,6 +312,8 @@ async def ask(req: AskRequest):
         raise HTTPException(400, why)
     if adapter.blind:
         raise HTTPException(400, "blind baselines need a whole dataset")
+    if PUBLIC and _is_paid(adapter):
+        _paid_budget_take(1)
     res = await asyncio.to_thread(generate_cell, req.family, req.seed, req.difficulty, req.index, asdict(BuildConfig()))
     task = next((Task.from_dict(t) for t in res["tasks"] if t["task_id"] == req.task_id), None)
     if task is None:

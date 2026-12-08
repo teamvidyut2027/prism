@@ -116,3 +116,34 @@ def cache_get(key):
 def cache_put(key, payload):
     with conn() as c:
         c.execute("INSERT OR REPLACE INTO cache VALUES (?,?)", (key, json.dumps(payload)))
+
+
+# ---------------------------------------------------------------------------- run bundles
+RUN_COLS = ("id", "dataset", "model", "label", "created", "status", "config", "metrics", "n_items", "n_done", "error")
+RESP_COLS = ("run_id", "qid", "task_id", "raw", "parsed", "correct", "err", "confidence", "latency_ms", "in_tok",
+             "out_tok", "note", "cached")
+
+
+def export_runs(run_ids: list[str]) -> dict:
+    """Runs plus every per-item response, as plain rows (the JSON columns stay JSON text)."""
+    with conn() as c:
+        runs = [dict(r) for r in c.execute(
+            f"SELECT * FROM runs WHERE id IN ({','.join('?' * len(run_ids))})", run_ids).fetchall()]
+        resp = [list(r) for r in c.execute(
+            f"SELECT {','.join(RESP_COLS)} FROM responses WHERE run_id IN ({','.join('?' * len(run_ids))}) "
+            "ORDER BY run_id, qid", run_ids).fetchall()]
+    return {"format": "prism-runs/1", "runs": runs, "response_cols": list(RESP_COLS), "responses": resp}
+
+
+def import_runs(bundle: dict, replace: bool = False) -> list[str]:
+    """Load runs from export_runs(); existing runs are kept unless replace=True. Returns the ids loaded."""
+    with conn() as c:
+        have = {r[0] for r in c.execute("SELECT id FROM runs").fetchall()}
+        new = [r for r in bundle["runs"] if replace or r["id"] not in have]
+        ids = {r["id"] for r in new}
+        c.executemany(f"INSERT OR REPLACE INTO runs ({','.join(RUN_COLS)}) VALUES ({','.join('?' * len(RUN_COLS))})",
+                      [tuple(r.get(k) for k in RUN_COLS) for r in new])
+        cols = bundle["response_cols"]
+        c.executemany(f"INSERT OR REPLACE INTO responses ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+                      [tuple(x) for x in bundle["responses"] if x[0] in ids])
+    return sorted(ids)

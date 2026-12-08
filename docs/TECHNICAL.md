@@ -125,7 +125,7 @@ Everything specific to the task factory (generators, renderers, verifiers, valid
 | SQLite (stdlib) | runs, responses, response cache |
 | React 18 + Vite + TypeScript | dashboard (charts are hand-written SVG, with no chart library) |
 | DejaVu fonts (bundled) | deterministic text rendering |
-| pytest | 67 tests |
+| pytest | 72 tests |
 
 No pre-existing benchmark, dataset or image is used; every image is generated.
 

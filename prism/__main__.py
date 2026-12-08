@@ -4,6 +4,7 @@
     python -m prism eval    --dataset prism-core --model oracle:pixels
     python -m prism verify  --n 200              # validation evidence: verifier agreement on fresh scenes
     python -m prism report  --run <run-id>
+    python -m prism runs    export|import [file]  # move finished runs (the hosted demo ships them)
     python -m prism serve   [--port 8000]
 """
 from __future__ import annotations
@@ -170,6 +171,23 @@ def cmd_reproduce(a):
         sys.exit(1)
 
 
+def cmd_runs(a):
+    """Move finished runs between machines: the hosted demo ships the benchmark runs this way."""
+    import gzip
+    from . import store
+    path = Path(a.file)
+    if a.action == "export":
+        ids = a.run or [r["id"] for r in store.list_runs() if r["status"] == "done"]
+        data = json.dumps(store.export_runs(ids), separators=(",", ":")).encode()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(gzip.compress(data, mtime=0))
+        print(f"exported {len(ids)} runs -> {path} ({path.stat().st_size // 1024} KB)")
+    else:
+        bundle = json.loads(gzip.decompress(path.read_bytes()))
+        ids = store.import_runs(bundle, replace=a.replace)
+        print(f"imported {len(ids)} runs from {path}" + (f": {', '.join(ids)}" if ids else " (all present)"))
+
+
 def cmd_serve(a):
     import uvicorn
     uvicorn.run("prism.server:app", host=a.host, port=a.port, log_level="info")
@@ -214,6 +232,12 @@ def main(argv=None):
     rp.add_argument("--per-cell", type=int, default=8)
     rp.add_argument("--n", type=int, default=20, help="audit scenes per family x level")
     rp.set_defaults(fn=cmd_reproduce)
+    rr = sub.add_parser("runs", help="export or import finished runs (gzipped JSON bundle)")
+    rr.add_argument("action", choices=["export", "import"])
+    rr.add_argument("file", nargs="?", default="data/seed/runs.json.gz")
+    rr.add_argument("--run", nargs="*", help="run ids to export (default: every finished run)")
+    rr.add_argument("--replace", action="store_true", help="import: overwrite runs that already exist")
+    rr.set_defaults(fn=cmd_runs)
     s = sub.add_parser("serve", help="run the dashboard")
     s.add_argument("--host", default=os.environ.get("PRISM_HOST", "127.0.0.1"))
     s.add_argument("--port", type=int, default=int(os.environ.get("PRISM_PORT", "8000")))
